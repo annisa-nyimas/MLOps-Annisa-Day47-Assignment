@@ -1,0 +1,42 @@
+
+# Prometheus alert rules - House Prices Kaggle
+# severity: page = immediate action
+# severity: ticket = investigate during working hours
+
+groups:
+  - name: harga-rumah
+    rules:
+
+      # Alert 1 - High server error rate
+      - alert: ErrorRateTinggi
+        expr: |
+          (sum(rate(api_requests_total{endpoint="/predict", status=~"5.."}[1m])) or vector(0))
+            / clamp_min(sum(rate(api_requests_total{endpoint="/predict"}[1m])), 1e-9) > 0.05
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "Lebih dari 5% request /predict gagal (5xx) selama 1 menit"
+
+      # Alert 2 - High prediction latency
+      - alert: LatencyP95Lambat
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(api_request_latency_seconds_bucket{endpoint="/predict"}[5m]))) > 0.5
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "p95 latency /predict di atas 500 ms selama 2 menit"
+
+      # Alert 3 - GrLivArea data drift
+      - alert: DriftGrLivArea
+        expr: |
+          sum(rate(input_gr_liv_area_sqft_sum[1m]))
+            / sum(rate(input_gr_liv_area_sqft_count[1m])) > 1818.56
+        for: 30s
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Rata-rata GrLivArea melebihi 1818.56 sqft"
+          description: "Kemungkinan data drift. Baseline training 1515.46 sqft, threshold +20%."
